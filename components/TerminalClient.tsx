@@ -1,0 +1,645 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
+import {
+  Activity,
+  ArrowUpDown,
+  Check,
+  Code2,
+  ExternalLink,
+  RefreshCw,
+  Search,
+  Share2,
+  Sparkles,
+} from 'lucide-react';
+import type {
+  ChartPayload,
+  ParityAsset,
+  ParitySnapshot,
+  Verdict,
+} from '@/lib/parindex';
+import { formatUsdCompact } from '@/lib/parindex';
+import { ParityChart } from '@/components/ParityChart';
+import { ShareBriefModal } from '@/components/ShareBriefModal';
+import { SwapPanel } from '@/components/SwapPanel';
+
+type SortKey = 'absDriftBps' | 'solanaLiquidityUsd' | 'solanaVolume24hUsd' | 'globalMarketCapUsd';
+
+function verdictBadgeClass(verdict: Verdict): string {
+  switch (verdict) {
+    case 'SOLANA PREMIUM':
+      return 'border-amber-500/40 bg-amber-500/10 text-amber-300';
+    case 'SOLANA DISCOUNT':
+      return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300';
+    case 'THIN LIQUIDITY':
+      return 'border-rose-500/40 bg-rose-500/10 text-rose-300';
+    default:
+      return 'border-slate-500/40 bg-slate-500/10 text-slate-300';
+  }
+}
+
+export function TerminalClient({
+  initialSnapshot,
+  initialChart,
+}: {
+  initialSnapshot: ParitySnapshot;
+  initialChart: ChartPayload | null;
+}) {
+  const [snapshot, setSnapshot] = useState<ParitySnapshot>(initialSnapshot);
+  const [selectedAddress, setSelectedAddress] = useState<string>(
+    initialSnapshot.assets[0]?.solanaAddress || ''
+  );
+  const [chartData, setChartData] = useState<ChartPayload | null>(initialChart);
+  const [chartLoading, setChartLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [search, setSearch] = useState('');
+  const [verdictFilter, setVerdictFilter] = useState<'ALL' | Verdict>('ALL');
+  const [sortKey, setSortKey] = useState<SortKey>('solanaLiquidityUsd');
+  const [sortDesc, setSortDesc] = useState(true);
+
+  const [shareOpen, setShareOpen] = useState(false);
+  const [copiedEmbed, setCopiedEmbed] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const selectedAsset: ParityAsset | null = useMemo(() => {
+    return (
+      snapshot.assets.find((a) => a.solanaAddress === selectedAddress) ||
+      snapshot.assets[0] ||
+      null
+    );
+  }, [snapshot.assets, selectedAddress]);
+
+  async function loadChart(address: string) {
+    if (!address) return;
+    setChartLoading(true);
+    try {
+      const res = await fetch(`/api/chart/${address}`);
+      if (res.ok) {
+        const data = (await res.json()) as ChartPayload;
+        setChartData(data);
+      }
+    } finally {
+      setChartLoading(false);
+    }
+  }
+
+  function handleSelectAsset(asset: ParityAsset) {
+    setSelectedAddress(asset.solanaAddress);
+    loadChart(asset.solanaAddress);
+  }
+
+  async function handleRefresh() {
+    setRefreshing(true);
+    try {
+      const res = await fetch('/api/parity');
+      if (res.ok) {
+        const fresh = (await res.json()) as ParitySnapshot;
+        setSnapshot(fresh);
+      }
+      if (selectedAddress) {
+        await loadChart(selectedAddress);
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const filteredAssets = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return snapshot.assets
+      .filter((a) => {
+        if (verdictFilter !== 'ALL' && a.verdict !== verdictFilter) return false;
+        if (!q) return true;
+        return (
+          a.symbol.toLowerCase().includes(q) ||
+          a.name.toLowerCase().includes(q) ||
+          a.solanaAddress.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        const diff = a[sortKey] - b[sortKey];
+        return sortDesc ? -diff : diff;
+      });
+  }, [snapshot.assets, search, verdictFilter, sortKey, sortDesc]);
+
+  function toggleSort(key: SortKey) {
+    if (sortKey === key) {
+      setSortDesc(!sortDesc);
+    } else {
+      setSortKey(key);
+      setSortDesc(true);
+    }
+  }
+
+  async function handleCopyEmbed() {
+    if (!selectedAsset) return;
+    const origin =
+      typeof window !== 'undefined' ? window.location.origin : 'https://parindex.app';
+    const iframe = `<iframe src="${origin}/embed/${selectedAsset.solanaAddress}" width="100%" height="360" style="border:0;border-radius:8px;overflow:hidden;" loading="lazy" title="ParIndex ${selectedAsset.symbol} Live Parity Chart"></iframe>`;
+    await navigator.clipboard.writeText(iframe);
+    setCopiedEmbed(true);
+    setTimeout(() => setCopiedEmbed(false), 1800);
+  }
+
+  const { headline } = snapshot;
+
+  return (
+    <div className="min-h-screen bg-[#080A0D] text-slate-100 flex flex-col">
+      {/* Top Masthead */}
+      <header className="sticky top-0 z-30 border-b border-[#1D2430] bg-[#080A0D]/90 backdrop-blur">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded border border-[#D4A853]/40 bg-[#D4A853]/10 font-serif text-lg font-semibold text-[#D4A853]">
+              P
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-sm font-bold tracking-[0.18em] text-slate-100">
+                  PARINDEX
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  LIVE SOLANA RWA
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400">
+                Solana Tokenized Stock Parity & Drift Terminal
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 rounded border border-[#232C3A] bg-[#0E1217] px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-[#D4A853]/50 hover:text-slate-100 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded border border-[#D4A853]/40 bg-[#D4A853]/10 px-3 py-1.5 font-mono text-xs font-medium text-[#D4A853] transition hover:bg-[#D4A853]/20"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              Share Data Story
+            </button>
+            {mounted && (
+              <div className="wallet-adapter-wrapper">
+                <WalletMultiButton
+                  style={{
+                    height: '32px',
+                    fontSize: '12px',
+                    fontFamily: 'var(--font-mono)',
+                    backgroundColor: '#131922',
+                    border: '1px solid #232C3A',
+                    borderRadius: '4px',
+                    padding: '0 12px',
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 space-y-6">
+        {/* Headline Market Story Banner */}
+        <section className="rounded-lg border border-[#1D2430] bg-gradient-to-br from-[#0E1217] via-[#0B0E13] to-[#080A0D] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-widest text-[#D4A853]">
+              <Activity className="h-3.5 w-3.5" />
+              Editorial Market Dispatch
+            </div>
+            <span className="font-mono text-[11px] text-slate-400">
+              Data by Coingecko API · Updated{' '}
+              {new Date(headline.generatedAt).toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                timeZone: 'UTC',
+              })}{' '}
+              UTC
+            </span>
+          </div>
+
+          <h1 className="font-serif text-2xl sm:text-3xl font-medium tracking-tight text-slate-50 leading-snug max-w-4xl">
+            {headline.title}
+          </h1>
+          <p className="mt-2 text-sm text-slate-300 max-w-3xl leading-relaxed">
+            {headline.summary}
+          </p>
+
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded border border-[#1A212C] bg-[#080A0D]/80 px-3.5 py-2.5">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                Solana DEX Reserves
+              </div>
+              <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-slate-100">
+                {formatUsdCompact(headline.totalSolanaLiquidityUsd)}
+              </div>
+            </div>
+            <div className="rounded border border-[#1A212C] bg-[#080A0D]/80 px-3.5 py-2.5">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                24h Solana Volume
+              </div>
+              <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-slate-100">
+                {formatUsdCompact(headline.totalSolanaVolume24hUsd)}
+              </div>
+            </div>
+            <div className="rounded border border-[#1A212C] bg-[#080A0D]/80 px-3.5 py-2.5">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                Tracked xStocks
+              </div>
+              <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-slate-100">
+                {headline.totalTrackedAssets}
+              </div>
+            </div>
+            <div className="rounded border border-[#1A212C] bg-[#080A0D]/80 px-3.5 py-2.5">
+              <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                Parity Split
+              </div>
+              <div className="mt-1 font-mono text-xs tabular-nums text-slate-200 flex items-center gap-2">
+                <span className="text-slate-300">{headline.atParityCount} Parity</span>
+                <span className="text-amber-400">{headline.premiumCount} Prem</span>
+                <span className="text-emerald-400">{headline.discountCount} Disc</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Main 2-Column Workspace: Parity Matrix + Deep-Dive Asset Panel */}
+        <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left: Interactive Parity Matrix */}
+          <div className="lg:col-span-7 flex flex-col rounded-lg border border-[#1D2430] bg-[#0E1217]">
+            <div className="border-b border-[#1D2430] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="font-serif text-lg font-medium text-slate-100">
+                    Solana Parity Matrix
+                  </h2>
+                  <span className="rounded border border-[#1D2430] bg-[#080A0D] px-2 py-0.5 font-mono text-[10px] text-slate-400">
+                    Data by Coingecko API
+                  </span>
+                </div>
+                <div className="relative w-full sm:w-56">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Filter ticker or mint..."
+                    className="w-full rounded border border-[#232C3A] bg-[#080A0D] py-1.5 pl-8 pr-3 font-mono text-xs text-slate-200 placeholder:text-slate-500 focus:border-[#D4A853] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
+                {(
+                  [
+                    'ALL',
+                    'SOLANA PREMIUM',
+                    'SOLANA DISCOUNT',
+                    'AT PARITY',
+                    'THIN LIQUIDITY',
+                  ] as const
+                ).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setVerdictFilter(v)}
+                    className={`rounded border px-2.5 py-1 transition ${
+                      verdictFilter === v
+                        ? 'border-[#D4A853]/50 bg-[#D4A853]/15 text-[#D4A853]'
+                        : 'border-[#1D2430] bg-[#080A0D] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#1D2430] bg-[#0B0E13] font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                    <th className="py-2.5 pl-4 pr-2">Asset</th>
+                    <th className="py-2.5 px-2 text-right">Solana DEX</th>
+                    <th className="py-2.5 px-2 text-right">Global Ref</th>
+                    <th className="py-2.5 px-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort('absDriftBps')}
+                        className="inline-flex items-center gap-1 hover:text-slate-200"
+                      >
+                        Drift (bps)
+                        <ArrowUpDown className="h-3 w-3" />
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort('solanaLiquidityUsd')}
+                        className="inline-flex items-center gap-1 hover:text-slate-200"
+                      >
+                        Liquidity
+                        <ArrowUpDown className="h-3 w-3" />
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right hidden sm:table-cell">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort('solanaVolume24hUsd')}
+                        className="inline-flex items-center gap-1 hover:text-slate-200"
+                      >
+                        24h Vol
+                        <ArrowUpDown className="h-3 w-3" />
+                      </button>
+                    </th>
+                    <th className="py-2.5 pl-2 pr-4 text-right">Verdict</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#161C26] text-xs">
+                  {filteredAssets.map((asset) => {
+                    const isSelected = selectedAsset?.solanaAddress === asset.solanaAddress;
+                    const sign = asset.driftBps >= 0 ? '+' : '';
+                    return (
+                      <tr
+                        key={asset.solanaAddress}
+                        onClick={() => handleSelectAsset(asset)}
+                        className={`cursor-pointer transition ${
+                          isSelected
+                            ? 'bg-[#D4A853]/10'
+                            : 'hover:bg-[#131922]'
+                        }`}
+                      >
+                        <td className="py-3 pl-4 pr-2">
+                          <div className="flex items-center gap-2.5">
+                            {asset.image && (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={asset.image}
+                                alt={asset.symbol}
+                                className="h-6 w-6 rounded-full border border-[#232C3A] bg-[#080A0D] object-cover"
+                              />
+                            )}
+                            <div>
+                              <div className="font-mono font-semibold text-slate-100">
+                                {asset.symbol}
+                              </div>
+                              <div className="text-[11px] text-slate-400 truncate max-w-[130px]">
+                                {asset.name}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-100">
+                          ${asset.solanaDexPrice.toFixed(2)}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-400">
+                          ${asset.globalRefPrice.toFixed(2)}
+                        </td>
+                        <td
+                          className={`py-3 px-2 text-right font-mono font-semibold tabular-nums ${
+                            asset.driftBps >= 25
+                              ? 'text-amber-400'
+                              : asset.driftBps <= -25
+                              ? 'text-emerald-400'
+                              : 'text-slate-300'
+                          }`}
+                        >
+                          {sign}
+                          {asset.driftBps.toFixed(1)}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-200">
+                          {formatUsdCompact(asset.solanaLiquidityUsd)}
+                        </td>
+                        <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-400 hidden sm:table-cell">
+                          {formatUsdCompact(asset.solanaVolume24hUsd)}
+                        </td>
+                        <td className="py-3 pl-2 pr-4 text-right">
+                          <span
+                            className={`inline-block rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${verdictBadgeClass(
+                              asset.verdict
+                            )}`}
+                          >
+                            {asset.verdict}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {filteredAssets.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={7}
+                        className="py-8 text-center font-mono text-xs text-slate-500"
+                      >
+                        No Solana tokenized stocks match your filter.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Right: Deep-Dive Asset Panel */}
+          <div className="lg:col-span-5 space-y-4">
+            {selectedAsset ? (
+              <div className="rounded-lg border border-[#1D2430] bg-[#0E1217] p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="font-serif text-2xl font-medium text-slate-50">
+                        {selectedAsset.symbol}
+                      </h2>
+                      <span
+                        className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold ${verdictBadgeClass(
+                          selectedAsset.verdict
+                        )}`}
+                      >
+                        {selectedAsset.verdict}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      {selectedAsset.name}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleCopyEmbed}
+                      className="inline-flex items-center gap-1.5 rounded border border-[#232C3A] bg-[#080A0D] px-2.5 py-1.5 font-mono text-[11px] text-slate-200 transition hover:border-[#D4A853]/50"
+                    >
+                      {copiedEmbed ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          Copied &lt;iframe&gt;
+                        </>
+                      ) : (
+                        <>
+                          <Code2 className="h-3.5 w-3.5 text-[#D4A853]" />
+                          Copy Embed Code
+                        </>
+                      )}
+                    </button>
+                    <a
+                      href={`/embed/${selectedAsset.solanaAddress}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 rounded border border-[#232C3A] bg-[#080A0D] px-2.5 py-1.5 font-mono text-[11px] text-slate-300 hover:text-slate-100"
+                      title="Open live embeddable chart"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                </div>
+
+                {/* Key Price Metrics */}
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="rounded border border-[#1D2430] bg-[#080A0D] p-2.5">
+                    <div className="font-mono text-[10px] uppercase text-slate-400">
+                      Solana DEX
+                    </div>
+                    <div className="mt-0.5 font-mono text-base font-semibold tabular-nums text-slate-100">
+                      ${selectedAsset.solanaDexPrice.toFixed(2)}
+                    </div>
+                  </div>
+                  <div className="rounded border border-[#1D2430] bg-[#080A0D] p-2.5">
+                    <div className="font-mono text-[10px] uppercase text-slate-400">
+                      Global RWA Ref
+                    </div>
+                    <div className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[#D4A853]">
+                      ${selectedAsset.globalRefPrice.toFixed(2)}
+                    </div>
+                  </div>
+                  <div className="rounded border border-[#1D2430] bg-[#080A0D] p-2.5">
+                    <div className="font-mono text-[10px] uppercase text-slate-400">
+                      Parity Drift
+                    </div>
+                    <div
+                      className={`mt-0.5 font-mono text-base font-semibold tabular-nums ${
+                        selectedAsset.driftBps >= 0
+                          ? 'text-amber-400'
+                          : 'text-emerald-400'
+                      }`}
+                    >
+                      {selectedAsset.driftBps >= 0 ? '+' : ''}
+                      {selectedAsset.driftBps.toFixed(1)} bps
+                    </div>
+                  </div>
+                </div>
+
+                {/* Interactive Recharts OHLCV / Drift Chart */}
+                {chartLoading ? (
+                  <div className="flex h-[260px] items-center justify-center rounded border border-[#1D2430] bg-[#0B0E13] font-mono text-xs text-slate-400">
+                    Loading live hourly OHLCV from CoinGecko Onchain API...
+                  </div>
+                ) : (
+                  <ParityChart
+                    symbol={selectedAsset.symbol}
+                    ohlcv={chartData?.ohlcv || []}
+                    globalRefPrice={selectedAsset.globalRefPrice}
+                    poolName={chartData?.pool?.name || selectedAsset.primaryPool?.name}
+                    height={240}
+                  />
+                )}
+
+                {/* What This Means Insight Callout */}
+                <div className="rounded border border-[#D4A853]/30 bg-[#D4A853]/5 p-3.5">
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#D4A853]">
+                      <Sparkles className="h-3.5 w-3.5" />
+                      What This Means
+                    </div>
+                    <span className="font-mono text-[10px] text-slate-400">
+                      Data by Coingecko API
+                    </span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-200">
+                    {selectedAsset.insight}
+                  </p>
+                </div>
+
+                {/* Pool Breakdown */}
+                <div className="rounded border border-[#1D2430] bg-[#0B0E13] p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                      Top Solana Liquidity Pools
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-500">
+                      Mint: {selectedAsset.solanaAddress.slice(0, 6)}...
+                      {selectedAsset.solanaAddress.slice(-4)}
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {(chartData?.pools.length
+                      ? chartData.pools
+                      : selectedAsset.pools
+                    )
+                      .slice(0, 4)
+                      .map((pool) => (
+                        <div
+                          key={pool.address}
+                          className="flex items-center justify-between rounded bg-[#080A0D] px-2.5 py-1.5 font-mono text-[11px]"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="rounded bg-[#171D26] px-1.5 py-0.5 text-[10px] text-slate-300">
+                              {pool.dex}
+                            </span>
+                            <span className="truncate text-slate-200">
+                              {pool.name}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-3 shrink-0 tabular-nums">
+                            <span className="text-slate-300">
+                              {formatUsdCompact(pool.reserveUsd)}
+                            </span>
+                            <span className="text-slate-500">
+                              {formatUsdCompact(pool.volume24hUsd)} 24h
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+
+                {/* Jupiter Swap V2 + Solana Blink */}
+                <SwapPanel asset={selectedAsset} />
+              </div>
+            ) : null}
+          </div>
+        </section>
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t border-[#1D2430] bg-[#080A0D] py-4 px-4 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-slate-500">
+          <span>
+            ParIndex — Solana Tokenized Stock Parity & Drift Terminal
+          </span>
+          <span className="text-slate-400">
+            Data by Coingecko API · Execution routed via Jupiter Swap V2
+          </span>
+        </div>
+      </footer>
+
+      <ShareBriefModal
+        isOpen={shareOpen}
+        onClose={() => setShareOpen(false)}
+        snapshot={snapshot}
+        selectedAsset={selectedAsset}
+      />
+    </div>
+  );
+}
