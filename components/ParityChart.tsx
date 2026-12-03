@@ -213,7 +213,8 @@ export function ParityChart({
                   stroke="#10B981"
                   strokeWidth={2}
                   fill="url(#parindexEmeraldGrad)"
-                  isAnimationActive={false}
+                  isAnimationActive={true}
+                  animationDuration={450}
                 />
               </>
             ) : (
@@ -230,7 +231,8 @@ export function ParityChart({
                   dataKey="driftBpsVsRef"
                   fill="#D4A853"
                   radius={[2, 2, 0, 0]}
-                  isAnimationActive={false}
+                  isAnimationActive={true}
+                  animationDuration={450}
                 />
               </>
             )}

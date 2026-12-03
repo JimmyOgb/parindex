@@ -15,7 +15,7 @@ export async function GET(
     const payload = await getAssetChart(address);
     return NextResponse.json(payload, {
       headers: {
-        'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=60',
+        'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30',
       },
     });
   } catch (err) {

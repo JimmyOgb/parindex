@@ -42,3 +42,54 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: #2c3647;
 }
+
+/* Live RWA parity ticker tape */
+@keyframes parindex-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-parindex-marquee {
+  display: flex;
+  width: max-content;
+  animation: parindex-marquee 42s linear infinite;
+}
+
+.animate-parindex-marquee:hover {
+  animation-play-state: paused;
+}
+
+/* 2-second price/drift update flashes */
+@keyframes parindex-flash-emerald {
+  0% {
+    background-color: rgba(16, 185, 129, 0.24);
+    box-shadow: inset 0 0 0 1px rgba(16, 185, 129, 0.5);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+}
+
+@keyframes parindex-flash-amber {
+  0% {
+    background-color: rgba(245, 158, 11, 0.24);
+    box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.5);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+}
+
+.animate-flash-emerald {
+  animation: parindex-flash-emerald 2s ease-out forwards;
+}
+
+.animate-flash-amber {
+  animation: parindex-flash-amber 2s ease-out forwards;
+}

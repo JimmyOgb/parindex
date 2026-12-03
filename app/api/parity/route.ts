@@ -8,7 +8,7 @@ export async function GET() {
     const snapshot = await getParitySnapshot();
     return NextResponse.json(snapshot, {
       headers: {
-        'Cache-Control': 'public, s-maxage=45, stale-while-revalidate=60',
+        'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30',
       },
     });
   } catch (err) {

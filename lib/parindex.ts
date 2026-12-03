@@ -291,7 +291,7 @@ export async function fetchTokenPools(tokenAddress: string): Promise<PoolSummary
     `/onchain/networks/solana/tokens/${tokenAddress}/pools?page=1`
   );
   const parsed = parsePools(res.data, tokenAddress);
-  setCached(cacheKey, parsed, 45);
+  setCached(cacheKey, parsed, 15);
   return parsed;
 }
 
@@ -458,7 +458,7 @@ export async function getParitySnapshot(): Promise<ParitySnapshot> {
     cachedAt: nowIso,
   };
 
-  setCached(cacheKey, snapshot, 45);
+  setCached(cacheKey, snapshot, 15);
   return snapshot;
 }
 
@@ -523,6 +523,6 @@ export async function getAssetChart(address: string): Promise<ChartPayload> {
     cachedAt: new Date().toISOString(),
   };
 
-  setCached(cacheKey, payload, 45);
+  setCached(cacheKey, payload, 15);
   return payload;
 }

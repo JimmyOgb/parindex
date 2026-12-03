@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import {
   Activity,
@@ -8,6 +8,8 @@ import {
   Check,
   Code2,
   ExternalLink,
+  Filter,
+  Pause,
   RefreshCw,
   Search,
   Share2,
@@ -20,11 +22,22 @@ import type {
   Verdict,
 } from '@/lib/parindex';
 import { formatUsdCompact } from '@/lib/parindex';
+import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { ParityChart } from '@/components/ParityChart';
 import { ShareBriefModal } from '@/components/ShareBriefModal';
 import { SwapPanel } from '@/components/SwapPanel';
 
 type SortKey = 'absDriftBps' | 'solanaLiquidityUsd' | 'solanaVolume24hUsd' | 'globalMarketCapUsd';
+type IssuerFilter = 'ALL' | 'XSTOCKS' | 'ONDO';
+
+const POLL_INTERVAL_SECONDS = 20;
+
+function getIssuer(asset: ParityAsset): 'XSTOCKS' | 'ONDO' | 'OTHER' {
+  const hay = `${asset.name} ${asset.id}`.toLowerCase();
+  if (hay.includes('ondo')) return 'ONDO';
+  if (hay.includes('xstock')) return 'XSTOCKS';
+  return 'OTHER';
+}
 
 function verdictBadgeClass(verdict: Verdict): string {
   switch (verdict) {
@@ -56,6 +69,8 @@ export function TerminalClient({
 
   const [search, setSearch] = useState('');
   const [verdictFilter, setVerdictFilter] = useState<'ALL' | Verdict>('ALL');
+  const [issuerFilter, setIssuerFilter] = useState<IssuerFilter>('ALL');
+  const [hideThinLiquidity, setHideThinLiquidity] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>('solanaLiquidityUsd');
   const [sortDesc, setSortDesc] = useState(true);
 
@@ -63,8 +78,29 @@ export function TerminalClient({
   const [copiedEmbed, setCopiedEmbed] = useState(false);
   const [mounted, setMounted] = useState(false);
 
+  const [secondsLeft, setSecondsLeft] = useState<number>(POLL_INTERVAL_SECONDS);
+  const [isTabHidden, setIsTabHidden] = useState<boolean>(false);
+  const [flashMap, setFlashMap] = useState<Record<string, 'emerald' | 'amber'>>({});
+
+  const selectedAddressRef = useRef(selectedAddress);
+  selectedAddressRef.current = selectedAddress;
+  const refreshingRef = useRef(refreshing);
+  refreshingRef.current = refreshing;
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const flashTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
   useEffect(() => {
     setMounted(true);
+    setIsTabHidden(typeof document !== 'undefined' ? document.hidden : false);
+    const onVisibility = () => {
+      setIsTabHidden(document.hidden);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      Object.values(flashTimersRef.current).forEach(clearTimeout);
+    };
   }, []);
 
   const selectedAsset: ParityAsset | null = useMemo(() => {
@@ -75,46 +111,116 @@ export function TerminalClient({
     );
   }, [snapshot.assets, selectedAddress]);
 
-  async function loadChart(address: string) {
+  const applySnapshotWithDiff = useCallback((fresh: ParitySnapshot) => {
+    const prevByAddr = new Map(
+      snapshotRef.current.assets.map((a) => [a.solanaAddress, a])
+    );
+    const nextFlashes: Record<string, 'emerald' | 'amber'> = {};
+
+    for (const next of fresh.assets) {
+      const prev = prevByAddr.get(next.solanaAddress);
+      if (!prev) continue;
+      const priceChanged = Math.abs(next.solanaDexPrice - prev.solanaDexPrice) > 1e-6;
+      const driftChanged = Math.abs(next.driftBps - prev.driftBps) > 0.05;
+      if (priceChanged || driftChanged) {
+        nextFlashes[next.solanaAddress] =
+          next.solanaDexPrice >= prev.solanaDexPrice ? 'emerald' : 'amber';
+      }
+    }
+
+    if (Object.keys(nextFlashes).length > 0) {
+      setFlashMap((prev) => ({ ...prev, ...nextFlashes }));
+      for (const addr of Object.keys(nextFlashes)) {
+        if (flashTimersRef.current[addr]) {
+          clearTimeout(flashTimersRef.current[addr]);
+        }
+        flashTimersRef.current[addr] = setTimeout(() => {
+          setFlashMap((curr) => {
+            const copy = { ...curr };
+            delete copy[addr];
+            return copy;
+          });
+        }, 2000);
+      }
+    }
+
+    setSnapshot(fresh);
+  }, []);
+
+  const loadChart = useCallback(async (address: string, silent = false) => {
     if (!address) return;
-    setChartLoading(true);
+    if (!silent) setChartLoading(true);
     try {
-      const res = await fetch(`/api/chart/${address}`);
+      const res = await fetch(`/api/chart/${address}`, { cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as ChartPayload;
         setChartData(data);
       }
     } finally {
-      setChartLoading(false);
+      if (!silent) setChartLoading(false);
     }
-  }
+  }, []);
 
   function handleSelectAsset(asset: ParityAsset) {
     setSelectedAddress(asset.solanaAddress);
-    loadChart(asset.solanaAddress);
+    loadChart(asset.solanaAddress, false);
   }
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    try {
-      const res = await fetch('/api/parity');
-      if (res.ok) {
-        const fresh = (await res.json()) as ParitySnapshot;
-        setSnapshot(fresh);
+  const runPoll = useCallback(
+    async (silentChart = true) => {
+      if (refreshingRef.current) return;
+      setRefreshing(true);
+      try {
+        const res = await fetch('/api/parity', { cache: 'no-store' });
+        if (res.ok) {
+          const fresh = (await res.json()) as ParitySnapshot;
+          applySnapshotWithDiff(fresh);
+        }
+        if (selectedAddressRef.current) {
+          await loadChart(selectedAddressRef.current, silentChart);
+        }
+      } finally {
+        setRefreshing(false);
+        setSecondsLeft(POLL_INTERVAL_SECONDS);
       }
-      if (selectedAddress) {
-        await loadChart(selectedAddress);
-      }
-    } finally {
-      setRefreshing(false);
-    }
+    },
+    [applySnapshotWithDiff, loadChart]
+  );
+
+  function handleRefresh() {
+    runPoll(true);
   }
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (refreshingRef.current) return;
+
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          void runPoll(true);
+          return POLL_INTERVAL_SECONDS;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [runPoll]);
+
+  const tapeAssets = useMemo(() => {
+    return snapshot.assets
+      .filter((a) => a.solanaLiquidityUsd >= 25000)
+      .slice(0, 14);
+  }, [snapshot.assets]);
 
   const filteredAssets = useMemo(() => {
     const q = search.trim().toLowerCase();
     return snapshot.assets
       .filter((a) => {
         if (verdictFilter !== 'ALL' && a.verdict !== verdictFilter) return false;
+        if (issuerFilter !== 'ALL' && getIssuer(a) !== issuerFilter) return false;
+        if (hideThinLiquidity && a.solanaLiquidityUsd < 25000) return false;
         if (!q) return true;
         return (
           a.symbol.toLowerCase().includes(q) ||
@@ -126,7 +232,7 @@ export function TerminalClient({
         const diff = a[sortKey] - b[sortKey];
         return sortDesc ? -diff : diff;
       });
-  }, [snapshot.assets, search, verdictFilter, sortKey, sortDesc]);
+  }, [snapshot.assets, search, verdictFilter, issuerFilter, hideThinLiquidity, sortKey, sortDesc]);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -179,10 +285,40 @@ export function TerminalClient({
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 rounded border border-[#232C3A] bg-[#0E1217] px-3 py-1.5 font-mono text-xs text-slate-300 transition hover:border-[#D4A853]/50 hover:text-slate-100 disabled:opacity-50"
+              title="Click to refresh now (auto-polls every 20s)"
+              className="group relative overflow-hidden inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-[#0E1217] px-3 py-1.5 font-mono text-xs text-slate-200 transition hover:border-emerald-400/60 disabled:opacity-60"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              Refresh
+              <span className="relative flex h-2 w-2">
+                {!isTabHidden && (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                )}
+                <span
+                  className={`relative inline-flex h-2 w-2 rounded-full ${
+                    isTabHidden ? 'bg-amber-400' : 'bg-emerald-400'
+                  }`}
+                />
+              </span>
+              <span className="font-semibold tracking-wide text-emerald-300">
+                {isTabHidden ? 'PAUSED' : `LIVE · ${secondsLeft}s`}
+              </span>
+              {isTabHidden ? (
+                <Pause className="h-3 w-3 text-amber-400" />
+              ) : (
+                <RefreshCw
+                  className={`h-3 w-3 text-slate-400 transition group-hover:text-slate-200 ${
+                    refreshing ? 'animate-spin text-emerald-400' : ''
+                  }`}
+                />
+              )}
+              <span
+                className="absolute bottom-0 left-0 h-[2px] bg-emerald-400/80 transition-all duration-1000 ease-linear"
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(100, (secondsLeft / POLL_INTERVAL_SECONDS) * 100)
+                  )}%`,
+                }}
+              />
             </button>
             <button
               type="button"
@@ -210,6 +346,62 @@ export function TerminalClient({
           </div>
         </div>
       </header>
+
+      {/* Live RWA Parity Ticker Tape */}
+      {tapeAssets.length > 0 && (
+        <div className="border-b border-[#1D2430] bg-[#0B0E13]/95 overflow-hidden">
+          <div className="mx-auto flex max-w-[1440px] items-center">
+            <div className="shrink-0 border-r border-[#1D2430] bg-[#080A0D] px-3 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-[#D4A853]">
+              RWA TAPE
+            </div>
+            <div className="relative flex-1 overflow-hidden">
+              <div className="animate-parindex-marquee py-1.5">
+                {[0, 1].map((dup) => (
+                  <div key={dup} className="flex items-center gap-2 pr-2">
+                    {tapeAssets.map((asset) => {
+                      const sign = asset.driftBps >= 0 ? '+' : '';
+                      const flash = flashMap[asset.solanaAddress];
+                      const flashClass =
+                        flash === 'emerald'
+                          ? 'animate-flash-emerald border-emerald-400/50'
+                          : flash === 'amber'
+                          ? 'animate-flash-amber border-amber-400/50'
+                          : 'border-[#1A212C]';
+                      return (
+                        <button
+                          key={`${dup}-${asset.solanaAddress}`}
+                          type="button"
+                          onClick={() => handleSelectAsset(asset)}
+                          className={`inline-flex items-center gap-2 rounded border bg-[#080A0D] px-2.5 py-0.5 font-mono text-[11px] transition hover:border-[#D4A853]/50 ${flashClass}`}
+                        >
+                          <span className="font-semibold text-slate-100">
+                            {asset.symbol}
+                          </span>
+                          <span className="tabular-nums text-slate-300">
+                            ${asset.solanaDexPrice.toFixed(2)}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.2 font-semibold tabular-nums ${
+                              asset.driftBps >= 25
+                                ? 'bg-amber-500/15 text-amber-300'
+                                : asset.driftBps <= -25
+                                ? 'bg-emerald-500/15 text-emerald-300'
+                                : 'bg-slate-500/15 text-slate-300'
+                            }`}
+                          >
+                            {sign}
+                            {asset.driftBps.toFixed(1)} bps
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 space-y-6">
         {/* Headline Market Story Banner */}
@@ -243,7 +435,10 @@ export function TerminalClient({
                 Solana DEX Reserves
               </div>
               <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-slate-100">
-                {formatUsdCompact(headline.totalSolanaLiquidityUsd)}
+                <AnimatedNumber
+                  value={headline.totalSolanaLiquidityUsd}
+                  format={formatUsdCompact}
+                />
               </div>
             </div>
             <div className="rounded border border-[#1A212C] bg-[#080A0D]/80 px-3.5 py-2.5">
@@ -251,7 +446,10 @@ export function TerminalClient({
                 24h Solana Volume
               </div>
               <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-slate-100">
-                {formatUsdCompact(headline.totalSolanaVolume24hUsd)}
+                <AnimatedNumber
+                  value={headline.totalSolanaVolume24hUsd}
+                  format={formatUsdCompact}
+                />
               </div>
             </div>
             <div className="rounded border border-[#1A212C] bg-[#080A0D]/80 px-3.5 py-2.5">
@@ -259,7 +457,10 @@ export function TerminalClient({
                 Tracked xStocks
               </div>
               <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-slate-100">
-                {headline.totalTrackedAssets}
+                <AnimatedNumber
+                  value={headline.totalTrackedAssets}
+                  format={(v) => Math.round(v).toString()}
+                />
               </div>
             </div>
             <div className="rounded border border-[#1A212C] bg-[#080A0D]/80 px-3.5 py-2.5">
@@ -301,29 +502,67 @@ export function TerminalClient({
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
-                {(
-                  [
-                    'ALL',
-                    'SOLANA PREMIUM',
-                    'SOLANA DISCOUNT',
-                    'AT PARITY',
-                    'THIN LIQUIDITY',
-                  ] as const
-                ).map((v) => (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5 font-mono text-[11px]">
+                  {(
+                    [
+                      'ALL',
+                      'SOLANA PREMIUM',
+                      'SOLANA DISCOUNT',
+                      'AT PARITY',
+                      'THIN LIQUIDITY',
+                    ] as const
+                  ).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      onClick={() => setVerdictFilter(v)}
+                      className={`rounded border px-2.5 py-1 transition ${
+                        verdictFilter === v
+                          ? 'border-[#D4A853]/50 bg-[#D4A853]/15 text-[#D4A853]'
+                          : 'border-[#1D2430] bg-[#080A0D] text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {v}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                  {(
+                    [
+                      { key: 'ALL', label: 'ALL ISSUERS' },
+                      { key: 'XSTOCKS', label: 'xSTOCKS' },
+                      { key: 'ONDO', label: 'ONDO' },
+                    ] as const
+                  ).map((iss) => (
+                    <button
+                      key={iss.key}
+                      type="button"
+                      onClick={() => setIssuerFilter(iss.key)}
+                      className={`rounded border px-2 py-1 transition ${
+                        issuerFilter === iss.key
+                          ? 'border-sky-400/50 bg-sky-500/15 text-sky-300'
+                          : 'border-[#1D2430] bg-[#080A0D] text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {iss.label}
+                    </button>
+                  ))}
+
                   <button
-                    key={v}
                     type="button"
-                    onClick={() => setVerdictFilter(v)}
-                    className={`rounded border px-2.5 py-1 transition ${
-                      verdictFilter === v
-                        ? 'border-[#D4A853]/50 bg-[#D4A853]/15 text-[#D4A853]'
+                    onClick={() => setHideThinLiquidity((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 transition ${
+                      hideThinLiquidity
+                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-300'
                         : 'border-[#1D2430] bg-[#080A0D] text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {v}
+                    <Filter className="h-3 w-3" />
+                    Hide Thin Liquidity (&lt;$25K)
                   </button>
-                ))}
+                </div>
               </div>
             </div>
 
@@ -371,11 +610,18 @@ export function TerminalClient({
                   {filteredAssets.map((asset) => {
                     const isSelected = selectedAsset?.solanaAddress === asset.solanaAddress;
                     const sign = asset.driftBps >= 0 ? '+' : '';
+                    const rowFlash = flashMap[asset.solanaAddress];
+                    const rowFlashClass =
+                      rowFlash === 'emerald'
+                        ? 'animate-flash-emerald'
+                        : rowFlash === 'amber'
+                        ? 'animate-flash-amber'
+                        : '';
                     return (
                       <tr
                         key={asset.solanaAddress}
                         onClick={() => handleSelectAsset(asset)}
-                        className={`cursor-pointer transition ${
+                        className={`cursor-pointer transition ${rowFlashClass} ${
                           isSelected
                             ? 'bg-[#D4A853]/10'
                             : 'hover:bg-[#131922]'
@@ -512,7 +758,10 @@ export function TerminalClient({
                       Solana DEX
                     </div>
                     <div className="mt-0.5 font-mono text-base font-semibold tabular-nums text-slate-100">
-                      ${selectedAsset.solanaDexPrice.toFixed(2)}
+                      <AnimatedNumber
+                        value={selectedAsset.solanaDexPrice}
+                        format={(v) => `$${v.toFixed(2)}`}
+                      />
                     </div>
                   </div>
                   <div className="rounded border border-[#1D2430] bg-[#080A0D] p-2.5">
@@ -520,7 +769,10 @@ export function TerminalClient({
                       Global RWA Ref
                     </div>
                     <div className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[#D4A853]">
-                      ${selectedAsset.globalRefPrice.toFixed(2)}
+                      <AnimatedNumber
+                        value={selectedAsset.globalRefPrice}
+                        format={(v) => `$${v.toFixed(2)}`}
+                      />
                     </div>
                   </div>
                   <div className="rounded border border-[#1D2430] bg-[#080A0D] p-2.5">
@@ -534,8 +786,10 @@ export function TerminalClient({
                           : 'text-emerald-400'
                       }`}
                     >
-                      {selectedAsset.driftBps >= 0 ? '+' : ''}
-                      {selectedAsset.driftBps.toFixed(1)} bps
+                      <AnimatedNumber
+                        value={selectedAsset.driftBps}
+                        format={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} bps`}
+                      />
                     </div>
                   </div>
                 </div>
@@ -569,6 +823,27 @@ export function TerminalClient({
                   <p className="text-xs leading-relaxed text-slate-200">
                     {selectedAsset.insight}
                   </p>
+                  <div className="mt-2.5 flex items-center justify-between border-t border-[#D4A853]/20 pt-2 font-mono text-[11px]">
+                    <span className="text-slate-400">
+                      $10k Notional Impact
+                    </span>
+                    <span
+                      className={`font-semibold tabular-nums ${
+                        selectedAsset.driftBps >= 0
+                          ? 'text-amber-300'
+                          : 'text-emerald-300'
+                      }`}
+                    >
+                      <AnimatedNumber
+                        value={Math.abs(selectedAsset.driftBps)}
+                        format={(v) =>
+                          `$${((v / 10000) * 10000).toFixed(2)} ${
+                            selectedAsset.driftBps >= 0 ? 'premium' : 'savings'
+                          }`
+                        }
+                      />
+                    </span>
+                  </div>
                 </div>
 
                 {/* Pool Breakdown */}
