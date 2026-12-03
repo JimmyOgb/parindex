@@ -9,8 +9,6 @@ import {
   Code2,
   ExternalLink,
   Filter,
-  Pause,
-  RefreshCw,
   Search,
   Share2,
   Sparkles,
@@ -78,8 +76,6 @@ export function TerminalClient({
   const [copiedEmbed, setCopiedEmbed] = useState(false);
   const [mounted, setMounted] = useState(false);
 
-  const [secondsLeft, setSecondsLeft] = useState<number>(POLL_INTERVAL_SECONDS);
-  const [isTabHidden, setIsTabHidden] = useState<boolean>(false);
   const [flashMap, setFlashMap] = useState<Record<string, 'emerald' | 'amber'>>({});
 
   const selectedAddressRef = useRef(selectedAddress);
@@ -92,13 +88,7 @@ export function TerminalClient({
 
   useEffect(() => {
     setMounted(true);
-    setIsTabHidden(typeof document !== 'undefined' ? document.hidden : false);
-    const onVisibility = () => {
-      setIsTabHidden(document.hidden);
-    };
-    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      document.removeEventListener('visibilitychange', onVisibility);
       Object.values(flashTimersRef.current).forEach(clearTimeout);
     };
   }, []);
@@ -181,29 +171,17 @@ export function TerminalClient({
         }
       } finally {
         setRefreshing(false);
-        setSecondsLeft(POLL_INTERVAL_SECONDS);
       }
     },
     [applySnapshotWithDiff, loadChart]
   );
 
-  function handleRefresh() {
-    runPoll(true);
-  }
-
   useEffect(() => {
     const timer = setInterval(() => {
       if (typeof document !== 'undefined' && document.hidden) return;
       if (refreshingRef.current) return;
-
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          void runPoll(true);
-          return POLL_INTERVAL_SECONDS;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      void runPoll(true);
+    }, POLL_INTERVAL_SECONDS * 1000);
 
     return () => clearInterval(timer);
   }, [runPoll]);
@@ -281,45 +259,6 @@ export function TerminalClient({
           </div>
 
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={refreshing}
-              title="Click to refresh now (auto-polls every 20s)"
-              className="group relative overflow-hidden inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-[#0E1217] px-3 py-1.5 font-mono text-xs text-slate-200 transition hover:border-emerald-400/60 disabled:opacity-60"
-            >
-              <span className="relative flex h-2 w-2">
-                {!isTabHidden && (
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                )}
-                <span
-                  className={`relative inline-flex h-2 w-2 rounded-full ${
-                    isTabHidden ? 'bg-amber-400' : 'bg-emerald-400'
-                  }`}
-                />
-              </span>
-              <span className="font-semibold tracking-wide text-emerald-300">
-                {isTabHidden ? 'PAUSED' : `LIVE · ${secondsLeft}s`}
-              </span>
-              {isTabHidden ? (
-                <Pause className="h-3 w-3 text-amber-400" />
-              ) : (
-                <RefreshCw
-                  className={`h-3 w-3 text-slate-400 transition group-hover:text-slate-200 ${
-                    refreshing ? 'animate-spin text-emerald-400' : ''
-                  }`}
-                />
-              )}
-              <span
-                className="absolute bottom-0 left-0 h-[2px] bg-emerald-400/80 transition-all duration-1000 ease-linear"
-                style={{
-                  width: `${Math.max(
-                    0,
-                    Math.min(100, (secondsLeft / POLL_INTERVAL_SECONDS) * 100)
-                  )}%`,
-                }}
-              />
-            </button>
             <button
               type="button"
               onClick={() => setShareOpen(true)}
