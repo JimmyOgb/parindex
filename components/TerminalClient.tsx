@@ -28,7 +28,7 @@ import { SwapPanel } from '@/components/SwapPanel';
 type SortKey = 'absDriftBps' | 'solanaLiquidityUsd' | 'solanaVolume24hUsd' | 'globalMarketCapUsd';
 type IssuerFilter = 'ALL' | 'XSTOCKS' | 'ONDO';
 
-const POLL_INTERVAL_SECONDS = 20;
+const POLL_INTERVAL_SECONDS = 45;
 
 function getIssuer(asset: ParityAsset): 'XSTOCKS' | 'ONDO' | 'OTHER' {
   const hay = `${asset.name} ${asset.id}`.toLowerCase();

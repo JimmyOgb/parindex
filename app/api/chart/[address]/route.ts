@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { PublicKey } from '@solana/web3.js';
 import { getAssetChart } from '@/lib/parindex';
 
 export const dynamic = 'force-dynamic';
@@ -9,10 +10,17 @@ export async function GET(
 ) {
   try {
     const { address } = await context.params;
-    if (!address || address.length < 20) {
+    const trimmed = address?.trim() ?? '';
+    if (!trimmed) {
       return NextResponse.json({ error: 'Invalid Solana token address' }, { status: 400 });
     }
-    const payload = await getAssetChart(address);
+    try {
+      new PublicKey(trimmed);
+    } catch {
+      return NextResponse.json({ error: 'Invalid Solana token address' }, { status: 400 });
+    }
+
+    const payload = await getAssetChart(trimmed);
     return NextResponse.json(payload, {
       headers: {
         'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=30',
@@ -20,6 +28,9 @@ export async function GET(
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Failed to load OHLCV chart';
+    if (message.includes('404') || message.toLowerCase().includes('not found')) {
+      return NextResponse.json({ error: 'Token chart not found on CoinGecko' }, { status: 404 });
+    }
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }
