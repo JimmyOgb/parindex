@@ -15,11 +15,11 @@
 
 ---
 
-## Why This Exists (Problem → Real-World Product)
+## Why People Would Use This Next Week (Usefulness & Real-World Fit)
 
 Tokenized equities on Solana (**xStocks** like `NVDAx`, `TSLAx`, `GOOGLx`, `MSTRx`, `CRCLx`) trade 24/7 on permissionless DEXs while traditional equity markets close evenings and weekends, yet raw token prices never tell traders or crypto journalists whether an on-chain stock is fairly priced, genuinely arbitrageable, or stuck in a thin dust pool. **ParIndex** computes real-time basis-point parity drift, classifies execution feasibility (`AT PARITY`, `SOLANA PREMIUM`, `SOLANA DISCOUNT`, `THIN LIQUIDITY`), and turns live spreads into embeddable media widgets, X threads, and one-click Solana Blinks.
 
-**What Makes It Production-Grade**
+### Cache TTL Notes
 - **Live CoinGecko Pro & Onchain Data:** Discovers tokenized stocks, maps Solana SPL mints, batches DEX prices/reserves, and renders 72-hour hourly OHLCV drift with zero mocks.
 - **Server-Side Key Proxying:** `COINGECKO_API_KEY` and `JUPITER_API_KEY` are kept strictly server-side inside `lib/parindex.ts` and `app/api/*`.
 - **Vercel Edge + Server Caching:** 45s TTL caching (`s-maxage=45, stale-while-revalidate=120`) keeps the terminal, `/embed/[address]`, and Blinks fast and resilient.
@@ -28,7 +28,7 @@ Tokenized equities on Solana (**xStocks** like `NVDAx`, `TSLAx`, `GOOGLx`, `MSTR
 
 ---
 
-## 60-Second Judge Verification Guide
+## 60-Second Judge Verification Guide (Live Production First)
 
 Verify the live deployment at **[https://parindex.vercel.app](https://parindex.vercel.app)**:
 
@@ -44,7 +44,7 @@ Verify the live deployment at **[https://parindex.vercel.app](https://parindex.v
 
 ---
 
-## Architecture & CoinGecko API Integration
+## CoinGecko Data at Work (Architecture & Endpoints)
 
 ```mermaid
 flowchart LR
@@ -56,11 +56,11 @@ flowchart LR
 
 | Endpoint | Purpose in App | Cache TTL |
 | :--- | :--- | :--- |
-| `/coins/markets?category=tokenized-stock` | Discovers tokenized equities and fetches Global Aggregated Reference Prices | 45s |
-| `/coins/list?include_platform=true` | Maps tokenized stock CoinGecko IDs to canonical Solana SPL mints | 45s |
-| `/onchain/simple/networks/solana/token_price/{addresses}` | Batch-fetches live Solana DEX price, 24h volume, and total pool reserves | 45s |
-| `/onchain/networks/solana/tokens/{address}/pools?page=1` | Breaks down top Solana DEX pools (Raydium, Meteora, Orca) by depth | 45s |
-| `/onchain/networks/solana/pools/{pool_address}/ohlcv/hour?limit=72` | Powers 72-hour hourly Price vs. Global Ref and Drift (bps) charts | 45s |
+| `/coins/markets?category=tokenized-stock` | Discovers tokenized equities and fetches global reference prices | 15s process snapshot; 45s edge, 120s stale |
+| `/coins/list?include_platform=true` | Maps CoinGecko IDs to canonical Solana mints | 600s process cache |
+| `/onchain/simple/networks/solana/token_price/{addresses}` | Batched on-chain price, 24h volume, and reserve | 15s process snapshot; 45s edge, 120s stale |
+| `/onchain/networks/solana/tokens/{address}/pools?page=1` | Pool breakdown by Solana DEX and depth | 15s process cache |
+| `/onchain/networks/solana/pools/{pool_address}/ohlcv/hour?limit=72` | Powers hourly price and drift chart | 15s process cache; chart edge 15s, stale 30s |
 
 **Data by Coingecko API**
 
@@ -92,13 +92,22 @@ flowchart LR
 - **Weekend Depeg History Archive:** Persistent historical database of NYSE/NASDAQ market-closure weekend spreads vs. Monday open convergence.
 - **Multi-Asset Basket Blinks:** One-click Solana Blinks to rebalance across thematic xStock baskets (e.g., AI Tech or S&P 500 trackers).
 
----
+## Cache TTL Notes
 
-## Local Development
+Cache behavior in code: parity snapshot and pool results use a 15-second in-process TTL; chart results use the same short server cache. /api/parity returns s-maxage=45 and stale-while-revalidate=120; /api/chart/[address] returns 15/30 seconds. Jupiter order responses are no-store.
 
-```bash
+## Run Locally (Reproducible Setup)
+
+~~~bash
 git clone https://github.com/JimmyOgb/parindex.git
-cd parindex && cp .env.example .env.local
+cd parindex
+cp .env.example .env.local
 npm install
 npm run dev
-```
+~~~
+
+| Environment variable | Purpose |
+| --- | --- |
+| COINGECKO_API_KEY | Server-side CoinGecko Pro authentication |
+| JUPITER_API_KEY | Server-side Jupiter Swap V2 authentication |
+| NEXT_PUBLIC_APP_URL | Canonical public origin for generated links |
