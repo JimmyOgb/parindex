@@ -1,12 +1,11 @@
 @import "tailwindcss";
 
 :root {
-  --background: #070b14;
+  --background: #080a0d;
   --foreground: #f1f5f9;
-  --surface: #0d1322;
-  --border: #1b253b;
-  --accent: #6366f1;
-  --accent-soft: #818cf8;
+  --surface: #0e1217;
+  --border: #1d2430;
+  --accent: #d4a853;
 }
 
 @theme inline {
@@ -28,27 +27,20 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.bg-quant-grid {
-  background-image:
-    linear-gradient(to right, rgba(99, 102, 241, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(99, 102, 241, 0.06) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
-
 /* Custom subtle scrollbars for terminal tables */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #070b14;
+  background: #080a0d;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1b253b;
+  background: #1d2430;
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2b3a59;
+  background: #2c3647;
 }
 
 /* Live RWA parity ticker tape */

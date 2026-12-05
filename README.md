@@ -15,17 +15,6 @@
 
 ---
 
-## Navigation & Routes (3-Route Quantitative Index Terminal)
-
-| Route | Purpose | Key Features |
-| :--- | :--- | :--- |
-| **`/`** | **Compact Landing Page** | Live **Basket NAV**, **Global Ref NAV**, weighted drift (`bps`), real-time component weights from `/api/parity`, dual CTAs (`Explore Live Index — No Wallet` → `/app`, `Verify Index Proof →` → `/proof`), and the **`01 → 03` walkthrough** (`Live Multi-Asset Feed` → `Weight Validation` → `Rebalanced NAV`). |
-| **`/app`** | **Preloaded Index Workspace** | Wallet-optional workspace featuring **2 one-click sample baskets** (**Top-4 Liquidity RWA Core** and **High-Drift Parity Alpha**), an adversarial **Try to Break It (Invalid Basket)** button injecting a `115.00%` weight sum + invalid Solana mint to trigger the live `VALIDATION GATE REJECTED` panel, plus the full Solana Parity Matrix, 72h OHLCV drift chart, and Jupiter V2 Swap panel. |
-| **`/proof`** | **Wallet-Free Verifier** | Read-only verification of live `/api/parity` CoinGecko pricing health/latency, deterministic index weight & NAV math (including the adversarial gate self-test), Solana RPC `getSlot`, `/api/actions/parity`, and `/actions.json` with **"Data by CoinGecko API"** attribution. |
-| **`/embed/[address]` & `/actions.json`** | **Embeds & Solana Blinks** | Borderless auto-refreshing `<iframe>` parity widgets for media/articles and Solana Actions v2.1.3 Blinks manifest. |
-
----
-
 ## Why People Would Use This Next Week (Usefulness & Real-World Fit)
 
 Tokenized equities on Solana (**xStocks** like `NVDAx`, `TSLAx`, `GOOGLx`, `MSTRx`, `CRCLx`) trade 24/7 on permissionless DEXs while traditional equity markets close evenings and weekends, yet raw token prices never tell traders or crypto journalists whether an on-chain stock is fairly priced, genuinely arbitrageable, or stuck in a thin dust pool. **ParIndex** computes real-time basis-point parity drift, classifies execution feasibility (`AT PARITY`, `SOLANA PREMIUM`, `SOLANA DISCOUNT`, `THIN LIQUIDITY`), and turns live spreads into embeddable media widgets, X threads, and one-click Solana Blinks.
@@ -43,15 +32,11 @@ Tokenized equities on Solana (**xStocks** like `NVDAx`, `TSLAx`, `GOOGLx`, `MSTR
 
 Verify the live deployment at **[https://parindex.vercel.app](https://parindex.vercel.app)**:
 
-1. **Inspect Live Basket NAV & `01 → 03` Pipeline (`/`):**
-   - Review the live **Solana Basket NAV**, **Global Ref NAV**, **Weighted Drift (bps)**, and real-time component weights pulled from `/api/parity`, then click **`Explore Live Index — No Wallet`** to enter `/app`.
-2. **Test Sample Baskets, Adversarial Gate & 72h Drift Chart (`/app`):**
-   - Switch between **Top-4 Liquidity RWA Core** and **High-Drift Parity Alpha**, click **`Try to Break It (Invalid Basket)`** to trigger the `VALIDATION GATE REJECTED` panel (`115.00%` weight sum + invalid Solana mint), and inspect the **Solana Parity Matrix** & 72h chart (`Price vs Ref` ↔ `Drift (bps)`).
-3. **Run the Wallet-Free System Verifier (`/proof`):**
-   - Visit [https://parindex.vercel.app/proof](https://parindex.vercel.app/proof) to verify live CoinGecko `/api/parity` latency, deterministic index weight & NAV math, Solana RPC `getSlot`, `/api/actions/parity`, and `/actions.json`.
-4. **Open the Live Embeddable Widget (`/embed/[address]`):**
+1. **Inspect the Parity Matrix & 72h Drift Chart (`/`):**
+   - Check the top **Editorial Market Dispatch**, sort the **Solana Parity Matrix** by `Drift (bps)` or `Liquidity`, click any asset (e.g., `NVDAX`, `TSLAX`), and toggle **`Price vs Ref`** ↔ **`Drift (bps)`** on the 72-hour chart.
+2. **Open the Live Embeddable Widget (`/embed/[address]`):**
    - Visit [https://parindex.vercel.app/embed/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh](https://parindex.vercel.app/embed/Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh) to see the auto-refreshing borderless widget for Substack/Mirror articles, or click **Share Data Story** in the header.
-5. **Verify `/actions.json` & Primary Live API Route via `curl`:**
+3. **Verify `/actions.json` & Primary Live API Route via `curl`:**
    ```bash
    curl -s https://parindex.vercel.app/actions.json
    curl -s "https://parindex.vercel.app/api/parity"
