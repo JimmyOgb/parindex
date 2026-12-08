@@ -7,11 +7,15 @@ import {
   ArrowUpDown,
   Check,
   Code2,
+  Copy,
+  Crosshair,
   ExternalLink,
   Filter,
+  Radar,
   Search,
   Share2,
   Sparkles,
+  Zap,
 } from 'lucide-react';
 import type {
   ChartPayload,
@@ -19,8 +23,10 @@ import type {
   ParitySnapshot,
   Verdict,
 } from '@/lib/parindex';
-import { formatUsdCompact } from '@/lib/parindex';
+import { formatUsdCompact, getWidestSpreadAsset } from '@/lib/parindex';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
+import { DailyBriefPanel } from '@/components/DailyBriefPanel';
+import { EmbedPopover } from '@/components/EmbedPopover';
 import { ParityChart } from '@/components/ParityChart';
 import { ShareBriefModal } from '@/components/ShareBriefModal';
 import { SwapPanel } from '@/components/SwapPanel';
@@ -73,11 +79,13 @@ export function TerminalClient({
   const [sortDesc, setSortDesc] = useState(true);
 
   const [shareOpen, setShareOpen] = useState(false);
-  const [copiedEmbed, setCopiedEmbed] = useState(false);
+  const [embedAsset, setEmbedAsset] = useState<ParityAsset | null>(null);
+  const [copiedRadarBlink, setCopiedRadarBlink] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   const [flashMap, setFlashMap] = useState<Record<string, 'emerald' | 'amber'>>({});
 
+  const chartPanelRef = useRef<HTMLDivElement | null>(null);
   const selectedAddressRef = useRef(selectedAddress);
   selectedAddressRef.current = selectedAddress;
   const refreshingRef = useRef(refreshing);
@@ -221,14 +229,50 @@ export function TerminalClient({
     }
   }
 
-  async function handleCopyEmbed() {
-    if (!selectedAsset) return;
+  const widestSpreadAsset = useMemo(
+    () => getWidestSpreadAsset(snapshot.assets),
+    [snapshot.assets]
+  );
+
+  const radarStatus = useMemo(() => {
+    if (!widestSpreadAsset) {
+      return {
+        label: 'IN PARITY' as const,
+        badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+      };
+    }
+    if (widestSpreadAsset.absDriftBps >= 75) {
+      return {
+        label: 'ARBITRAGE ALERT' as const,
+        badgeClass: 'border-rose-500/50 bg-rose-500/15 text-rose-300',
+      };
+    }
+    if (widestSpreadAsset.absDriftBps >= 25) {
+      return {
+        label: 'DRIFT DETECTED' as const,
+        badgeClass: 'border-amber-500/50 bg-amber-500/15 text-amber-300',
+      };
+    }
+    return {
+      label: 'IN PARITY' as const,
+      badgeClass: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+    };
+  }, [widestSpreadAsset]);
+
+  function handleInspectSpread() {
+    if (!widestSpreadAsset) return;
+    handleSelectAsset(widestSpreadAsset);
+    chartPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  async function handleCopyRadarBlink() {
+    if (!widestSpreadAsset) return;
     const origin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://parindex.app';
-    const iframe = `<iframe src="${origin}/embed/${selectedAsset.solanaAddress}" width="100%" height="360" style="border:0;border-radius:8px;overflow:hidden;" loading="lazy" title="ParIndex ${selectedAsset.symbol} Live Parity Chart"></iframe>`;
-    await navigator.clipboard.writeText(iframe);
-    setCopiedEmbed(true);
-    setTimeout(() => setCopiedEmbed(false), 1800);
+      typeof window !== 'undefined' ? window.location.origin : 'https://parindex.vercel.app';
+    const blinkUrl = `${origin}/api/actions/parity?address=${widestSpreadAsset.solanaAddress}`;
+    await navigator.clipboard.writeText(blinkUrl);
+    setCopiedRadarBlink(true);
+    setTimeout(() => setCopiedRadarBlink(false), 1800);
   }
 
   const { headline } = snapshot;
@@ -415,6 +459,91 @@ export function TerminalClient({
           </div>
         </section>
 
+        {/* Live Parity Spread Radar Banner */}
+        {widestSpreadAsset && (
+          <section
+            aria-label="Live Parity Spread Radar"
+            className="rounded-lg border border-[#D4A853]/45 bg-gradient-to-r from-[#141820] via-[#0E1217] to-[#0B0E13] px-4 py-3.5 shadow-lg shadow-black/30"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="inline-flex items-center gap-1.5 rounded border border-[#D4A853]/50 bg-[#D4A853]/15 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-widest text-[#D4A853]">
+                  <Radar className="h-3.5 w-3.5" />
+                  Live Parity Spread Radar
+                </span>
+
+                <div className="flex items-center gap-2">
+                  <span className="font-serif text-lg font-semibold text-slate-50">
+                    {widestSpreadAsset.symbol}
+                  </span>
+                  <span
+                    className={`rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider ${radarStatus.badgeClass}`}
+                  >
+                    {radarStatus.label}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3 font-mono text-xs tabular-nums">
+                  <span>
+                    <span className="text-slate-400 mr-1">SOL DEX</span>
+                    <span className="font-semibold text-slate-100">
+                      ${widestSpreadAsset.solanaDexPrice.toFixed(2)}
+                    </span>
+                  </span>
+                  <span className="text-slate-600">vs</span>
+                  <span>
+                    <span className="text-slate-400 mr-1">CG REF</span>
+                    <span className="font-semibold text-[#D4A853]">
+                      ${widestSpreadAsset.globalRefPrice.toFixed(2)}
+                    </span>
+                  </span>
+                  <span
+                    className={`rounded px-2 py-0.5 font-bold ${
+                      widestSpreadAsset.driftBps >= 0
+                        ? 'bg-amber-500/15 text-amber-300'
+                        : 'bg-emerald-500/15 text-emerald-300'
+                    }`}
+                  >
+                    {widestSpreadAsset.driftBps >= 0 ? '+' : ''}
+                    {widestSpreadAsset.driftBps.toFixed(1)} bps
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleInspectSpread}
+                  className="inline-flex items-center gap-1.5 rounded border border-[#D4A853]/50 bg-[#D4A853]/15 px-3 py-1.5 font-mono text-[11px] font-semibold text-[#D4A853] transition hover:bg-[#D4A853]/25"
+                >
+                  <Crosshair className="h-3.5 w-3.5" />
+                  Inspect Spread
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyRadarBlink}
+                  className="inline-flex items-center gap-1.5 rounded border border-[#232C3A] bg-[#080A0D] px-3 py-1.5 font-mono text-[11px] font-medium text-slate-200 transition hover:border-[#D4A853]/50"
+                >
+                  {copiedRadarBlink ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      Copied Blink
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="h-3.5 w-3.5 text-[#D4A853]" />
+                      Copy Solana Blink
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* Auto-Written Daily Parity Brief (CoinGecko /insights + /rwas) */}
+        <DailyBriefPanel refreshToken={snapshot.cachedAt} />
+
         {/* Main 2-Column Workspace: Parity Matrix + Deep-Dive Asset Panel */}
         <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left: Interactive Parity Matrix */}
@@ -542,7 +671,8 @@ export function TerminalClient({
                         <ArrowUpDown className="h-3 w-3" />
                       </button>
                     </th>
-                    <th className="py-2.5 pl-2 pr-4 text-right">Verdict</th>
+                    <th className="py-2.5 px-2 text-right">Verdict</th>
+                    <th className="py-2.5 pl-2 pr-4 text-right">Embed</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#161C26] text-xs">
@@ -610,7 +740,7 @@ export function TerminalClient({
                         <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-400 hidden sm:table-cell">
                           {formatUsdCompact(asset.solanaVolume24hUsd)}
                         </td>
-                        <td className="py-3 pl-2 pr-4 text-right">
+                        <td className="py-3 px-2 text-right">
                           <span
                             className={`inline-block rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${verdictBadgeClass(
                               asset.verdict
@@ -619,13 +749,27 @@ export function TerminalClient({
                             {asset.verdict}
                           </span>
                         </td>
+                        <td className="py-3 pl-2 pr-4 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEmbedAsset(asset);
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-[#232C3A] bg-[#080A0D] px-2 py-1 font-mono text-[10px] text-slate-300 transition hover:border-[#D4A853]/50 hover:text-[#D4A853]"
+                            title={`Embed ${asset.symbol} live chart`}
+                          >
+                            <Code2 className="h-3 w-3 text-[#D4A853]" />
+                            Embed Chart
+                          </button>
+                        </td>
                       </tr>
                     );
                   })}
                   {filteredAssets.length === 0 && (
                     <tr>
                       <td
-                        colSpan={7}
+                        colSpan={8}
                         className="py-8 text-center font-mono text-xs text-slate-500"
                       >
                         No Solana tokenized stocks match your filter.
@@ -638,7 +782,7 @@ export function TerminalClient({
           </div>
 
           {/* Right: Deep-Dive Asset Panel */}
-          <div className="lg:col-span-5 space-y-4">
+          <div ref={chartPanelRef} className="lg:col-span-5 space-y-4">
             {selectedAsset ? (
               <div className="rounded-lg border border-[#1D2430] bg-[#0E1217] p-4 sm:p-5 space-y-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -663,20 +807,11 @@ export function TerminalClient({
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={handleCopyEmbed}
+                      onClick={() => setEmbedAsset(selectedAsset)}
                       className="inline-flex items-center gap-1.5 rounded border border-[#232C3A] bg-[#080A0D] px-2.5 py-1.5 font-mono text-[11px] text-slate-200 transition hover:border-[#D4A853]/50"
                     >
-                      {copiedEmbed ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
-                          Copied &lt;iframe&gt;
-                        </>
-                      ) : (
-                        <>
-                          <Code2 className="h-3.5 w-3.5 text-[#D4A853]" />
-                          Copy Embed Code
-                        </>
-                      )}
+                      <Code2 className="h-3.5 w-3.5 text-[#D4A853]" />
+                      Embed Chart
                     </button>
                     <a
                       href={`/embed/${selectedAsset.solanaAddress}`}
@@ -853,6 +988,11 @@ export function TerminalClient({
         onClose={() => setShareOpen(false)}
         snapshot={snapshot}
         selectedAsset={selectedAsset}
+      />
+
+      <EmbedPopover
+        asset={embedAsset}
+        onClose={() => setEmbedAsset(null)}
       />
     </div>
   );

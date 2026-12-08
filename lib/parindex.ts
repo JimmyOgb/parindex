@@ -84,6 +84,51 @@ export interface ChartPayload {
   cachedAt: string;
 }
 
+export interface CoinGeckoInsightItem {
+  title: string;
+  description: string;
+  related_coin_ids: string[];
+  posted_at: string;
+}
+
+export interface RwaMarketContext {
+  id: string;
+  symbol: string;
+  name: string;
+  tokenizedMarketCapUsd: number;
+  tokenizedVolume24hUsd: number;
+  priceChange24hPct: number;
+}
+
+export interface DailyBriefPayload {
+  generatedAt: string;
+  widestSpread: {
+    symbol: string;
+    name: string;
+    solanaAddress: string;
+    solanaDexPrice: number;
+    globalRefPrice: number;
+    driftBps: number;
+    absDriftBps: number;
+    solanaLiquidityUsd: number;
+    solanaVolume24hUsd: number;
+    verdict: Verdict;
+  } | null;
+  rwaContext: RwaMarketContext | null;
+  totalRwaStockMarketCapUsd: number;
+  totalRwaStockVolume24hUsd: number;
+  insightSource: 'coingecko-insights' | 'coingecko-market-stats';
+  insightItem: CoinGeckoInsightItem | null;
+  bullets: {
+    spread: string;
+    liquidity: string;
+    driver: string;
+  };
+  xThread: string[];
+  markdownNote: string;
+  attribution: string;
+}
+
 const CG_BASE = 'https://pro-api.coingecko.com/api/v3';
 export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 
@@ -524,5 +569,168 @@ export async function getAssetChart(address: string): Promise<ChartPayload> {
   };
 
   setCached(cacheKey, payload, 15);
+  return payload;
+}
+
+export function getWidestSpreadAsset(assets: ParityAsset[]): ParityAsset | null {
+  if (!assets.length) return null;
+  const liquid = assets.filter((a) => a.verdict !== 'THIN LIQUIDITY');
+  const pool = liquid.length > 0 ? liquid : assets;
+  return [...pool].sort((a, b) => b.absDriftBps - a.absDriftBps)[0] || null;
+}
+
+interface CgRwaMarketItem {
+  id: string;
+  symbol: string;
+  name: string;
+  asset_type: string;
+  tokenized_market_data?: {
+    current_price?: number | null;
+    market_cap?: number | null;
+    total_volume?: number | null;
+    price_change_percentage_24h?: number | null;
+  };
+}
+
+function normalizeTicker(symbol: string): string {
+  return symbol.replace(/(on|x)$/i, '').trim().toLowerCase();
+}
+
+export async function getDailyBrief(): Promise<DailyBriefPayload> {
+  const cacheKey = 'parindex:daily_brief';
+  const cached = getCached<DailyBriefPayload>(cacheKey);
+  if (cached) return cached;
+
+  const snapshot = await getParitySnapshot();
+  const widest = getWidestSpreadAsset(snapshot.assets);
+
+  const [rwaRes, tokenInsightsRes, solanaInsightsRes, latestInsightsRes] =
+    await Promise.allSettled([
+      cgFetch<CgRwaMarketItem[]>('/rwas/markets?asset_type=stock&per_page=100&page=1'),
+      widest
+        ? cgFetch<CoinGeckoInsightItem[]>(
+            `/insights?coin_id=${encodeURIComponent(widest.id)}&per_page=3`
+          )
+        : Promise.resolve([] as CoinGeckoInsightItem[]),
+      cgFetch<CoinGeckoInsightItem[]>('/insights?coin_id=solana&per_page=3'),
+      cgFetch<CoinGeckoInsightItem[]>('/insights?per_page=5'),
+    ]);
+
+  const rwas =
+    rwaRes.status === 'fulfilled' && Array.isArray(rwaRes.value)
+      ? rwaRes.value
+      : [];
+
+  const totalRwaStockMarketCapUsd = rwas.reduce(
+    (sum, r) => sum + (r.tokenized_market_data?.market_cap ?? 0),
+    0
+  );
+  const totalRwaStockVolume24hUsd = rwas.reduce(
+    (sum, r) => sum + (r.tokenized_market_data?.total_volume ?? 0),
+    0
+  );
+
+  let rwaContext: RwaMarketContext | null = null;
+  if (widest && rwas.length > 0) {
+    const targetTicker = normalizeTicker(widest.symbol);
+    const matched =
+      rwas.find((r) => r.symbol.toLowerCase() === targetTicker) ||
+      rwas.find((r) => widest.name.toLowerCase().includes(r.name.toLowerCase()));
+    if (matched) {
+      rwaContext = {
+        id: matched.id,
+        symbol: matched.symbol.toUpperCase(),
+        name: matched.name,
+        tokenizedMarketCapUsd: matched.tokenized_market_data?.market_cap ?? 0,
+        tokenizedVolume24hUsd: matched.tokenized_market_data?.total_volume ?? 0,
+        priceChange24hPct: Number(
+          (matched.tokenized_market_data?.price_change_percentage_24h ?? 0).toFixed(2)
+        ),
+      };
+    }
+  }
+
+  const pickInsight = (
+    res: PromiseSettledResult<CoinGeckoInsightItem[]>
+  ): CoinGeckoInsightItem | null => {
+    if (res.status !== 'fulfilled' || !Array.isArray(res.value)) return null;
+    return res.value.find((i) => i?.title && i?.description) || null;
+  };
+
+  const insightItem =
+    pickInsight(tokenInsightsRes) ||
+    pickInsight(solanaInsightsRes) ||
+    pickInsight(latestInsightsRes);
+
+  const nowIso = new Date().toISOString();
+  const totalSolLiq = formatUsdCompact(snapshot.headline.totalSolanaLiquidityUsd);
+  const totalSolVol = formatUsdCompact(snapshot.headline.totalSolanaVolume24hUsd);
+
+  const spreadBullet = widest
+    ? `Widest live spread: ${widest.symbol} trades at $${widest.solanaDexPrice.toFixed(2)} on Solana vs $${widest.globalRefPrice.toFixed(2)} CoinGecko global ref (${widest.driftBps >= 0 ? '+' : ''}${widest.driftBps.toFixed(1)} bps · ${widest.verdict}).`
+    : 'No live Solana tokenized stock spreads available.';
+
+  const liquidityBullet = widest
+    ? rwaContext
+      ? `Liquidity depth context: ${widest.symbol} holds ${formatUsdCompact(widest.solanaLiquidityUsd)} in Solana DEX reserves (${formatUsdCompact(widest.solanaVolume24hUsd)} 24h vol) alongside ${formatUsdCompact(rwaContext.tokenizedMarketCapUsd)} multi-issuer tokenized market cap and ${formatUsdCompact(rwaContext.tokenizedVolume24hUsd)} 24h RWA volume across ${rwas.length} tracked stock RWAs.`
+      : `Liquidity depth context: ${widest.symbol} holds ${formatUsdCompact(widest.solanaLiquidityUsd)} in Solana DEX reserves (${formatUsdCompact(widest.solanaVolume24hUsd)} 24h vol) out of ${totalSolLiq} total Solana xStock reserves and ${totalSolVol} 24h turnover.`
+    : `Liquidity depth context: ${totalSolLiq} total Solana xStock reserves and ${totalSolVol} 24h turnover.`;
+
+  const driverBullet = insightItem
+    ? `CoinGecko Insights driver: ${insightItem.title} — ${insightItem.description}`
+    : widest
+    ? `Live market delta: ${widest.symbol} is ${widest.priceChange24hPct >= 0 ? '+' : ''}${widest.priceChange24hPct.toFixed(2)}% over 24h with ${formatUsdCompact(widest.globalVolume24hUsd)} in global volume and ${snapshot.headline.atParityCount}/${snapshot.headline.totalTrackedAssets} tracked Solana RWAs at parity.`
+    : 'Live market stats: Data by Coingecko API.';
+
+  const bullets = {
+    spread: spreadBullet,
+    liquidity: liquidityBullet,
+    driver: driverBullet,
+  };
+
+  const xThread = [
+    `1/ ParIndex Daily Parity Brief:\n\n${spreadBullet}\n\nData by Coingecko API`,
+    `2/ Multi-issuer & Solana depth:\n${liquidityBullet}`,
+    `3/ Market context:\n${driverBullet}\n\nInspect live OHLCV spreads & Blinks: https://parindex.vercel.app`,
+  ];
+
+  const markdownNote = [
+    `## ParIndex Daily Parity Brief (${nowIso.slice(0, 10)})`,
+    '',
+    `- **Widest Live Spread:** ${spreadBullet}`,
+    `- **Liquidity Depth Context:** ${liquidityBullet}`,
+    `- **${insightItem ? 'CoinGecko Insights Driver' : 'Market Stats Context'}:** ${driverBullet.replace(/^(CoinGecko Insights driver|Live market delta):\s*/, '')}`,
+    '',
+    `*Data by Coingecko API · Live terminal: https://parindex.vercel.app*`,
+  ].join('\n');
+
+  const payload: DailyBriefPayload = {
+    generatedAt: nowIso,
+    widestSpread: widest
+      ? {
+          symbol: widest.symbol,
+          name: widest.name,
+          solanaAddress: widest.solanaAddress,
+          solanaDexPrice: widest.solanaDexPrice,
+          globalRefPrice: widest.globalRefPrice,
+          driftBps: widest.driftBps,
+          absDriftBps: widest.absDriftBps,
+          solanaLiquidityUsd: widest.solanaLiquidityUsd,
+          solanaVolume24hUsd: widest.solanaVolume24hUsd,
+          verdict: widest.verdict,
+        }
+      : null,
+    rwaContext,
+    totalRwaStockMarketCapUsd,
+    totalRwaStockVolume24hUsd,
+    insightSource: insightItem ? 'coingecko-insights' : 'coingecko-market-stats',
+    insightItem,
+    bullets,
+    xThread,
+    markdownNote,
+    attribution: 'Data by Coingecko API',
+  };
+
+  setCached(cacheKey, payload, 60);
   return payload;
 }

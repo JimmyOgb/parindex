@@ -44,45 +44,45 @@ Verify the live deployment at **[https://parindex.vercel.app](https://parindex.v
 
 ---
 
-## CoinGecko Data at Work (Architecture & Endpoints)
+## How Coingecko API Is Used
 
 ```mermaid
 flowchart LR
-    U["Terminal / Embed Widget / Blink Client"] -->|"GET /api/parity, /api/chart/[address], /api/actions/parity"| API["Next.js Server Proxy + 45s Edge Cache (lib/parindex.ts)"]
-    API -->|"Markets, Mint Map, DEX Prices, Pools, 72h OHLCV"| CG["CoinGecko Pro & Onchain API"]
+    U["Terminal / Embed Widget / Blink Client"] -->|"GET /api/parity, /api/chart/[address], /api/brief, /api/actions/parity"| API["Next.js Server Proxy + Edge Cache (lib/parindex.ts)"]
+    API -->|"Markets, Mint Map, DEX Prices, Pools, 72h OHLCV, /insights, /rwas/markets"| CG["CoinGecko Pro & Onchain API"]
     API -->|"USDC -> xStock Order"| JUP["Jupiter Swap V2 (/swap/v2/order)"]
     U -->|"Wallet Adapter Sign"| RPC["Solana Mainnet RPC"]
 ```
 
-| Endpoint | Purpose in App | Cache TTL |
-| :--- | :--- | :--- |
-| `/coins/markets?category=tokenized-stock` | Discovers tokenized equities and fetches global reference prices | 15s process snapshot; 45s edge, 120s stale |
-| `/coins/list?include_platform=true` | Maps CoinGecko IDs to canonical Solana mints | 600s process cache |
-| `/onchain/simple/networks/solana/token_price/{addresses}` | Batched on-chain price, 24h volume, and reserve | 15s process snapshot; 45s edge, 120s stale |
-| `/onchain/networks/solana/tokens/{address}/pools?page=1` | Pool breakdown by Solana DEX and depth | 15s process cache |
-| `/onchain/networks/solana/pools/{pool_address}/ohlcv/hour?limit=72` | Powers hourly price and drift chart | 15s process cache; chart edge 15s, stale 30s |
+| ParIndex Route | CoinGecko API Endpoints | Source File(s) | Feature Powered |
+| :--- | :--- | :--- | :--- |
+| `GET /api/parity` | `/coins/markets?category=tokenized-stock`, `/coins/list?include_platform=true`, `/onchain/simple/networks/solana/token_price/{addresses}`, `/onchain/networks/solana/tokens/{address}/pools` | [`app/api/parity/route.ts`](app/api/parity/route.ts), [`lib/parindex.ts`](lib/parindex.ts) | Live Parity Spread Radar, Solana Parity Matrix, RWA Tape, and `IN PARITY` / `DRIFT DETECTED` / `ARBITRAGE ALERT` verdicts |
+| `GET /api/chart/[address]` | `/onchain/networks/solana/pools/{pool_address}/ohlcv/hour?limit=72`, `/onchain/networks/solana/tokens/{address}/pools` | [`app/api/chart/[address]/route.ts`](app/api/chart/[address]/route.ts), [`components/ParityChart.tsx`](components/ParityChart.tsx), [`app/embed/[address]/page.tsx`](app/embed/[address]/page.tsx) | 72-hour hourly Price vs. Global Ref & Drift (bps) chart and standalone `/embed/[address]` widget for writers |
+| `GET /api/brief` | `/insights`, `/rwas/markets?asset_type=stock`, plus live parity rankings | [`app/api/brief/route.ts`](app/api/brief/route.ts), [`components/DailyBriefPanel.tsx`](components/DailyBriefPanel.tsx) | Auto-Written Daily Parity Brief (widest spread, multi-issuer RWA liquidity depth, CoinGecko Insights driver, X Thread & Markdown export) |
+| `GET/POST /api/actions/parity` | `/coins/markets`, `/onchain/simple/networks/solana/token_price/{addresses}`, `/onchain/networks/solana/tokens/{address}/pools` | [`app/api/actions/parity/route.ts`](app/api/actions/parity/route.ts), [`app/actions.json/route.ts`](app/actions.json/route.ts) | Live Solana Actions / Blinks v2.1.3 metadata & spread-aware swap actions |
 
 **Data by Coingecko API**
 
 ---
 
-## Solana Integration
+## How Solana Is Used
 
+- **Live Solana RWA Pools:** Discovers canonical Solana SPL mints for tokenized equities and tracks real-time pool reserves, 24h volume, and DEX pricing across Solana liquidity venues (Raydium, Orca, Meteora, etc.).
+- **Solana Actions & Blinks (`/api/actions/parity`):** [`app/actions.json/route.ts`](app/actions.json/route.ts) and [`app/api/actions/parity/route.ts`](app/api/actions/parity/route.ts) serve CORS-compliant Blinks (`X-Action-Version: 2.1.3`, `X-Blockchain-Ids: solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`), directly copyable from the **Live Parity Spread Radar** and asset Swap Panel.
 - **Jupiter Swap V2 (`/swap/v2/order`):** Server-side [`app/api/jupiter/order/route.ts`](app/api/jupiter/order/route.ts) routes `USDC` (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`) into any tracked Solana tokenized stock.
 - **Solana Wallet Adapter:** `@solana/web3.js` and `@solana/wallet-adapter-react` (Wallet Standard auto-detection for Phantom, Solflare, Backpack) for direct execution from the terminal.
-- **Solana Actions & Blinks v2.1.3:** [`app/actions.json/route.ts`](app/actions.json/route.ts) and [`app/api/actions/parity/route.ts`](app/api/actions/parity/route.ts) serve CORS-compliant Blinks (`X-Action-Version: 2.1.3`, `X-Blockchain-Ids: solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`).
 
 ---
 
 ## Screenshots
 
-| Editorial Terminal & Parity Matrix | 72h Drift (bps) Chart & Insight |
+| Live Parity Spread Radar & Matrix (`/`) | Auto-Written Daily Parity Brief (`GET /api/brief`) |
 | :---: | :---: |
-| ![ParIndex Editorial Terminal](docs/screenshots/parindex-terminal.png) | ![ParIndex Chart and Insight](docs/screenshots/parindex-chart-insight.png) |
+| ![ParIndex Live Parity Spread Radar](docs/screenshots/01-parity-spread-radar.png) | ![ParIndex Daily Parity Brief](docs/screenshots/02-daily-parity-brief.png) |
 
-| Borderless Live Embed Widget (`/embed/[address]`) | Shareable X Data Story Modal |
+| Expanded Chart & `<iframe>` Embed Popover | Standalone Live Embed Widget (`/embed/[address]`) |
 | :---: | :---: |
-| ![ParIndex Embed Widget](docs/screenshots/parindex-embed-widget.png) | ![ParIndex Share Brief Modal](docs/screenshots/parindex-share-brief.png) |
+| ![ParIndex Chart and Embed Snippet](docs/screenshots/03-chart-and-embed-snippet.png) | ![ParIndex Standalone Embed Widget](docs/screenshots/04-standalone-embed-widget.png) |
 
 ---
 
