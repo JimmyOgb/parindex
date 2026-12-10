@@ -96,6 +96,11 @@ flowchart LR
 
 Cache behavior in code: parity snapshot and pool results use a 15-second in-process TTL; chart results use the same short server cache. /api/parity returns s-maxage=45 and stale-while-revalidate=120; /api/chart/[address] returns 15/30 seconds. Jupiter order responses are no-store.
 
+## What's Next & Sustainability
+
+- **Post-Hackathon Roadmap:** Expand coverage across newly launched Solana tokenized stocks (xStocks) and RWA pools, add historical parity-drift exports, and introduce customizable themes for borderless `/embed/[address]` widgets.
+- **Sustainable Business Model (Zero-Incentive Fit):** Move beyond read-only retail dashboards by offering low-latency parity-break webhooks for market makers and arb desks, plus white-label `/embed` licenses for crypto newsletters, media outlets, and xStock issuers (selling derived signals and media widgets rather than raw API pass-throughs).
+
 ## Run Locally (Reproducible Setup)
 
 ~~~bash
