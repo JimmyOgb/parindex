@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
       type: 'action',
       icon: asset.image || `${req.nextUrl.origin}/favicon.ico`,
       title: `ParIndex: ${asset.symbol} (${asset.verdict})`,
-      description: `Solana DEX: $${asset.solanaDexPrice.toFixed(2)} | Global RWA Ref: $${asset.globalRefPrice.toFixed(2)} | Drift: ${driftSign}${asset.driftBps.toFixed(1)} bps (${driftSign}${asset.driftPct.toFixed(2)}%). ${asset.insight} Data by Coingecko API.`,
+      description: `Solana DEX: $${asset.solanaDexPrice.toFixed(2)} | Global RWA Ref: $${asset.globalRefPrice.toFixed(2)} | Drift: ${driftSign}${asset.driftBps.toFixed(1)} bps (${driftSign}${asset.driftPct.toFixed(2)}%). ${asset.insight} Data by CoinGecko API.`,
       label: `Buy ${asset.symbol} with USDC`,
       links: {
         actions: [

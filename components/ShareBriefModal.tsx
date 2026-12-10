@@ -37,11 +37,11 @@ export function ShareBriefModal({
     const vol = formatUsdCompact(focus.solanaVolume24hUsd);
     const totalLiq = formatUsdCompact(snapshot.headline.totalSolanaLiquidityUsd);
 
-    const singleRaw = `${focus.symbol} on Solana is trading at $${focus.solanaDexPrice.toFixed(2)} vs $${focus.globalRefPrice.toFixed(2)} global RWA ref (${sign}${focus.driftBps.toFixed(1)} bps · ${focus.verdict}).\n\nPool depth: ${liq} | 24h vol: ${vol}\n\nData by Coingecko API · ParIndex`;
+    const singleRaw = `${focus.symbol} on Solana is trading at $${focus.solanaDexPrice.toFixed(2)} vs $${focus.globalRefPrice.toFixed(2)} global RWA ref (${sign}${focus.driftBps.toFixed(1)} bps · ${focus.verdict}).\n\nPool depth: ${liq} | 24h vol: ${vol}\n\nData by CoinGecko API · ParIndex`;
     const single =
       singleRaw.length <= 280
         ? singleRaw
-        : `${focus.symbol} Solana DEX: $${focus.solanaDexPrice.toFixed(2)} vs $${focus.globalRefPrice.toFixed(2)} global ref (${sign}${focus.driftBps.toFixed(1)} bps, ${focus.verdict}). Depth ${liq} | Vol ${vol}. Data by Coingecko API`;
+        : `${focus.symbol} Solana DEX: $${focus.solanaDexPrice.toFixed(2)} vs $${focus.globalRefPrice.toFixed(2)} global ref (${sign}${focus.driftBps.toFixed(1)} bps, ${focus.verdict}). Depth ${liq} | Vol ${vol}. Data by CoinGecko API`;
 
     const top3 = [...snapshot.assets]
       .filter((a) => a.verdict !== 'THIN LIQUIDITY')
@@ -56,12 +56,12 @@ export function ShareBriefModal({
       .join('\n');
 
     const thread = [
-      `1/ Solana Tokenized Stocks Parity Check:\n\nAcross ${snapshot.headline.totalTrackedAssets} live xStocks/RWA equities on Solana, total DEX liquidity stands at ${totalLiq} with ${formatUsdCompact(snapshot.headline.totalSolanaVolume24hUsd)} in 24h volume.\n\nData by Coingecko API`,
+      `1/ Solana Tokenized Stocks Parity Check:\n\nAcross ${snapshot.headline.totalTrackedAssets} live xStocks/RWA equities on Solana, total DEX liquidity stands at ${totalLiq} with ${formatUsdCompact(snapshot.headline.totalSolanaVolume24hUsd)} in 24h volume.\n\nData by CoinGecko API`,
       `2/ Biggest liquid spreads right now:\n${leadersLine}\n\n${snapshot.headline.atParityCount} assets sit at parity (<25 bps), ${snapshot.headline.premiumCount} at a Solana premium, ${snapshot.headline.discountCount} at a discount.`,
-      `3/ Spotlight — ${focus.symbol}:\n${focus.insight}\n\nExplore live OHLCV, pool depth & Jupiter V2 execution on ParIndex. Data by Coingecko API`,
+      `3/ Spotlight — ${focus.symbol}:\n${focus.insight}\n\nExplore live OHLCV, pool depth & Jupiter V2 execution on ParIndex. Data by CoinGecko API`,
     ];
 
-    const newsletter = `### Solana Equity Parity Brief — ${focus.symbol}\n\n**${snapshot.headline.title}**\n\n${focus.insight}\n\n- **Solana DEX Price:** $${focus.solanaDexPrice.toFixed(2)}\n- **Global Aggregated RWA Reference:** $${focus.globalRefPrice.toFixed(2)}\n- **Parity Drift:** ${sign}${focus.driftBps.toFixed(1)} bps (${sign}${focus.driftPct.toFixed(2)}%)\n- **Solana Pool Reserves / 24h Volume:** ${liq} / ${vol}\n- **Verdict:** ${focus.verdict}\n\n*Data by Coingecko API · Generated deterministically by ParIndex*`;
+    const newsletter = `### Solana Equity Parity Brief — ${focus.symbol}\n\n**${snapshot.headline.title}**\n\n${focus.insight}\n\n- **Solana DEX Price:** $${focus.solanaDexPrice.toFixed(2)}\n- **Global Aggregated RWA Reference:** $${focus.globalRefPrice.toFixed(2)}\n- **Parity Drift:** ${sign}${focus.driftBps.toFixed(1)} bps (${sign}${focus.driftPct.toFixed(2)}%)\n- **Solana Pool Reserves / 24h Volume:** ${liq} / ${vol}\n- **Verdict:** ${focus.verdict}\n\n*Data by CoinGecko API · Generated deterministically by ParIndex*`;
 
     return { single, thread, newsletter };
   }, [focus, snapshot]);
@@ -161,7 +161,7 @@ export function ShareBriefModal({
 
         <div className="mt-4 flex items-center justify-between border-t border-[#1D2430] px-5 py-3.5">
           <span className="font-mono text-[11px] text-slate-400">
-            Deterministic draft · Data by Coingecko API
+            Deterministic draft · Data by CoinGecko API
           </span>
           <button
             type="button"

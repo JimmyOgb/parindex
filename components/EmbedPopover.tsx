@@ -104,7 +104,7 @@ export function EmbedPopover({ asset, onClose }: EmbedPopoverProps) {
             </div>
 
             <span className="font-mono text-[10px] text-slate-400">
-              Data by Coingecko API
+              Data by CoinGecko API
             </span>
           </div>
         </div>

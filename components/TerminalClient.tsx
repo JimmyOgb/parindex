@@ -395,7 +395,7 @@ export function TerminalClient({
               Editorial Market Dispatch
             </div>
             <span className="font-mono text-[11px] text-slate-400">
-              Data by Coingecko API · Updated{' '}
+              Data by CoinGecko API · Updated{' '}
               {new Date(headline.generatedAt).toLocaleTimeString('en-US', {
                 hour: '2-digit',
                 minute: '2-digit',
@@ -555,7 +555,7 @@ export function TerminalClient({
                     Solana Parity Matrix
                   </h2>
                   <span className="rounded border border-[#1D2430] bg-[#080A0D] px-2 py-0.5 font-mono text-[10px] text-slate-400">
-                    Data by Coingecko API
+                    Data by CoinGecko API
                   </span>
                 </div>
                 <div className="relative w-full sm:w-56">
@@ -891,7 +891,7 @@ export function TerminalClient({
                       What This Means
                     </div>
                     <span className="font-mono text-[10px] text-slate-400">
-                      Data by Coingecko API
+                      Data by CoinGecko API
                     </span>
                   </div>
                   <p className="text-xs leading-relaxed text-slate-200">
@@ -978,7 +978,7 @@ export function TerminalClient({
             ParIndex — Solana Tokenized Stock Parity & Drift Terminal
           </span>
           <span className="text-slate-400">
-            Data by Coingecko API · Execution routed via Jupiter Swap V2
+            Data by CoinGecko API · Execution routed via Jupiter Swap V2
           </span>
         </div>
       </footer>

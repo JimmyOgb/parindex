@@ -92,7 +92,7 @@ export function EmbedClient({ initialData }: { initialData: ChartPayload }) {
 
         <div className="mt-2.5 flex items-center justify-between text-[10px] font-mono text-slate-500">
           <span>ParIndex Live Embed · Auto-refreshes every 45s</span>
-          <span className="text-slate-400">Data by Coingecko API</span>
+          <span className="text-slate-400">Data by CoinGecko API</span>
         </div>
       </div>
     </div>

@@ -61,7 +61,7 @@ flowchart LR
 | `GET /api/brief` | `/insights`, `/rwas/markets?asset_type=stock`, plus live parity rankings | [`app/api/brief/route.ts`](app/api/brief/route.ts), [`components/DailyBriefPanel.tsx`](components/DailyBriefPanel.tsx) | Auto-Written Daily Parity Brief (widest spread, multi-issuer RWA liquidity depth, CoinGecko Insights driver, X Thread & Markdown export) |
 | `GET/POST /api/actions/parity` | `/coins/markets`, `/onchain/simple/networks/solana/token_price/{addresses}`, `/onchain/networks/solana/tokens/{address}/pools` | [`app/api/actions/parity/route.ts`](app/api/actions/parity/route.ts), [`app/actions.json/route.ts`](app/actions.json/route.ts) | Live Solana Actions / Blinks v2.1.3 metadata & spread-aware swap actions |
 
-**Data by Coingecko API**
+**Data by CoinGecko API**
 
 ---
 

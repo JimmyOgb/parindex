@@ -113,7 +113,7 @@ export function ParityChart({
         style={{ height }}
       >
         <span>No hourly OHLCV candles returned for {symbol} pool.</span>
-        <span className="mt-1 text-[10px] text-slate-500">Data by Coingecko API</span>
+        <span className="mt-1 text-[10px] text-slate-500">Data by CoinGecko API</span>
       </div>
     );
   }
@@ -249,7 +249,7 @@ export function ParityChart({
             ? 'Dashed line = Global RWA Reference Price'
             : 'Hourly close spread vs current Global RWA Reference'}
         </span>
-        <span className="text-slate-400">Data by Coingecko API</span>
+        <span className="text-slate-400">Data by CoinGecko API</span>
       </div>
     </div>
   );

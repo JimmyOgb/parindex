@@ -680,7 +680,7 @@ export async function getDailyBrief(): Promise<DailyBriefPayload> {
     ? `CoinGecko Insights driver: ${insightItem.title} — ${insightItem.description}`
     : widest
     ? `Live market delta: ${widest.symbol} is ${widest.priceChange24hPct >= 0 ? '+' : ''}${widest.priceChange24hPct.toFixed(2)}% over 24h with ${formatUsdCompact(widest.globalVolume24hUsd)} in global volume and ${snapshot.headline.atParityCount}/${snapshot.headline.totalTrackedAssets} tracked Solana RWAs at parity.`
-    : 'Live market stats: Data by Coingecko API.';
+    : 'Live market stats: Data by CoinGecko API.';
 
   const bullets = {
     spread: spreadBullet,
@@ -689,7 +689,7 @@ export async function getDailyBrief(): Promise<DailyBriefPayload> {
   };
 
   const xThread = [
-    `1/ ParIndex Daily Parity Brief:\n\n${spreadBullet}\n\nData by Coingecko API`,
+    `1/ ParIndex Daily Parity Brief:\n\n${spreadBullet}\n\nData by CoinGecko API`,
     `2/ Multi-issuer & Solana depth:\n${liquidityBullet}`,
     `3/ Market context:\n${driverBullet}\n\nInspect live OHLCV spreads & Blinks: https://parindex.vercel.app`,
   ];
@@ -701,7 +701,7 @@ export async function getDailyBrief(): Promise<DailyBriefPayload> {
     `- **Liquidity Depth Context:** ${liquidityBullet}`,
     `- **${insightItem ? 'CoinGecko Insights Driver' : 'Market Stats Context'}:** ${driverBullet.replace(/^(CoinGecko Insights driver|Live market delta):\s*/, '')}`,
     '',
-    `*Data by Coingecko API · Live terminal: https://parindex.vercel.app*`,
+    `*Data by CoinGecko API · Live terminal: https://parindex.vercel.app*`,
   ].join('\n');
 
   const payload: DailyBriefPayload = {
@@ -728,7 +728,7 @@ export async function getDailyBrief(): Promise<DailyBriefPayload> {
     bullets,
     xThread,
     markdownNote,
-    attribution: 'Data by Coingecko API',
+    attribution: 'Data by CoinGecko API',
   };
 
   setCached(cacheKey, payload, 60);

@@ -23,7 +23,7 @@ const newsreader = Newsreader({
 export const metadata: Metadata = {
   title: 'ParIndex — Solana Tokenized Stock Parity & Drift Terminal',
   description:
-    'Live data-journalism & market-intelligence terminal tracking Solana tokenized stocks (xStocks) against global aggregated RWA prices. Data by Coingecko API.',
+    'Live data-journalism & market-intelligence terminal tracking Solana tokenized stocks (xStocks) against global aggregated RWA prices. Data by CoinGecko API.',
 };
 
 export default function RootLayout({
